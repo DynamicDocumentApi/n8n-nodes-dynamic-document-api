@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- **E-Invoice → Validate** checks a received e-invoice (ZUGFeRD / Factur-X PDF, XRechnung or EN 16931 XML) from a binary field, a URL or an earlier render. It returns the verdict, the findings as readable lines and what the invoice states (invoice data, VAT breakdown and totals), and passes the input's binary data on. A file without an e-invoice gives `valid: false` with a `reason` instead of failing, unless **Fail If Not an E-Invoice** is on.
+- The node is also listed under **Finance & Accounting**.
+
 ## 0.1.1
 
 - Published from GitHub Actions through npm trusted publishing (OIDC) instead of a stored token. No changes to the nodes.

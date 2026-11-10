@@ -13,7 +13,7 @@ import type {
 import { NodeApiError } from 'n8n-workflow';
 
 import { CREDENTIALS_NAME, SOURCE, USER_AGENT, apiBaseUrl } from './constants';
-import { asProblem, describeProblem, hintFor } from './problem';
+import { type Problem, asProblem, describeProblem, hintFor } from './problem';
 import type { Upload } from './types';
 
 export type ApiContext = IExecuteFunctions | ILoadOptionsFunctions | IHookFunctions | IWebhookFunctions;
@@ -27,6 +27,18 @@ export interface ApiRequestOptions {
 	itemIndex?: number;
 	/** Answer `null` instead of failing on 404 and 410. */
 	allowNotFound?: boolean;
+	/** Problem codes answered as `{ problem }` instead of failing, e.g. a file that holds no e-invoice. */
+	answerProblems?: readonly string[];
+}
+
+/** A problem the caller asked to get back (`answerProblems`) instead of an error. */
+export interface AnsweredProblem {
+	problem: Problem;
+	statusCode: number;
+}
+
+export function isAnsweredProblem(value: unknown): value is AnsweredProblem {
+	return Boolean(value && typeof value === 'object' && 'problem' in value && 'statusCode' in value);
 }
 
 interface FullResponse {
@@ -89,6 +101,9 @@ export async function apiRequest<T>(
 			return null as T;
 		}
 		const problem = asProblem(response.body);
+		if (problem.code && options.answerProblems?.includes(problem.code)) {
+			return { problem, statusCode: response.statusCode } as T;
+		}
 		throw new NodeApiError(this.getNode(), problem as JsonObject, {
 			message: describeProblem(problem, response.statusCode),
 			description: hintFor(response.statusCode, problem),

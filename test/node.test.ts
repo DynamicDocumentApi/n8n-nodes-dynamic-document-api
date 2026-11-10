@@ -326,3 +326,124 @@ describe('Batch, Render, Template, Signed Link, Account', () => {
 		expect(fields.fields.map((field) => field.id)).toEqual(['title.text']);
 	});
 });
+
+describe('E-Invoice → Validate', () => {
+	const XML = Buffer.from('<rsm:CrossIndustryInvoice/>');
+	const ATTACHMENT: INodeExecutionData[] = [
+		{ json: { id: 'mail-1' }, binary: { attachment_0: { data: XML.toString('base64'), mimeType: 'application/xml', fileName: 'invoice.xml' } } },
+	];
+	const INVOICE = { number: 'RE-2026-0042', issue_date: '2026-11-02', seller: { name: 'Lieferant GmbH' }, payment: { credit_transfers: [{ iban: 'DE02120300000000202051' }] } };
+	const TOTALS = { line_total: '100.00', tax_total: '19.00', grand_total: '119.00', due_payable: '119.00' };
+	const verdict = (result: IDataObject, overrides: IDataObject = {}) =>
+		render({ result, files: [], billed_renders: 1, test: false, reference: 'mail-1', ...overrides });
+
+	it('uploads the attachment, sends one idempotent check and returns the verdict with what the invoice states', async () => {
+		const { output, calls } = await run(
+			{ resource: 'eInvoice', operation: 'validate', sourceType: 'binary', sourceBinaryProperty: 'attachment_0', validateOptions: { reference: ' mail-1 ' } },
+			routes({
+				'POST /uploads': () => ({ statusCode: 201, body: { id: 'upl_7', filename: 'invoice.xml' } }),
+				'POST /einvoices/validate': () => ({
+					statusCode: 200,
+					body: verdict({
+						valid: true,
+						document: { kind: 'xml', syntax: 'cii', profile: 'xrechnung' },
+						invoice: INVOICE,
+						vat_breakdown: [{ category: 'S', rate: '19', basis: '100.00', tax: '19.00', exemption_reason: null, exemption_reason_code: null }],
+						totals: TOTALS,
+						conformance: { einvoice: { valid: true, errors: [], warnings: [{ rule: 'BR-DE-21', message: 'Use the XRechnung specification identifier.' }] } },
+					}),
+				}),
+			}),
+			ATTACHMENT,
+		);
+		expect(calls).toHaveLength(2);
+		expect(calls[1]!.body).toEqual({ source: { upload_id: 'upl_7' }, reference: 'mail-1' });
+		expect(calls[1]!.headers['Idempotency-Key']).toBe('n8n-exec-1-node-1-0');
+		expect(output[0]!.json).toMatchObject({
+			valid: true,
+			reason: null,
+			invoice: INVOICE,
+			totals: TOTALS,
+			document: { profile: 'xrechnung' },
+			errors: [],
+			warnings: ['E-invoice BR-DE-21: Use the XRechnung specification identifier.'],
+			render_id: 'rnd_1',
+			billed_renders: 1,
+		});
+		// The file goes on with the verdict, so the next step can file or forward it.
+		expect(output[0]!.binary).toBe(ATTACHMENT[0]!.binary);
+		expect(output[0]!.pairedItem).toEqual({ item: 0 });
+	});
+
+	it('reports an invalid invoice with its findings as lines, after waiting for a slow check', async () => {
+		let polls = 0;
+		const invalid = verdict({
+			valid: false,
+			invoice: INVOICE,
+			vat_breakdown: [],
+			totals: TOTALS,
+			invoice_lines_omitted: 3,
+			conformance: {
+				einvoice: { valid: false, errors: [{ rule: 'BR-CO-15', message: 'Grand total is not the sum.' }], warnings: [] },
+				pdfa: { valid: false, errors: [{ rule: '6.2.11.4.1', message: 'The font is not embedded.', count: 2 }], warnings: [] },
+			},
+		});
+		const { output, calls } = await run(
+			{ resource: 'eInvoice', operation: 'validate', sourceType: 'url', sourceUrl: ' https://example.com/invoice.pdf ' },
+			routes({
+				'POST /einvoices/validate': () => ({ statusCode: 202, body: render({ status: 'processing', files: [] }) }),
+				'GET /renders/rnd_1': () => (++polls < 2 ? { statusCode: 200, body: render({ status: 'processing', files: [] }) } : { statusCode: 200, body: invalid }),
+			}),
+		);
+		expect(calls[0]!.body).toEqual({ source: { url: 'https://example.com/invoice.pdf' } });
+		expect(output[0]!.json).toMatchObject({
+			valid: false,
+			invoice_lines_omitted: 3,
+			errors: ['E-invoice BR-CO-15: Grand total is not the sum.', 'PDF/A 6.2.11.4.1: The font is not embedded.'],
+		});
+	});
+
+	it('answers a file without an e-invoice with valid false and a reason, unless told to fail', async () => {
+		const notFound = routes({
+			'POST /einvoices/validate': () => ({
+				statusCode: 422,
+				body: {
+					code: 'einvoice_not_found',
+					detail: 'The render failed.',
+					render_id: 'rnd_3',
+					render_error: { code: 'einvoice_not_found', message: 'The PDF carries no e-invoice XML.' },
+				},
+			}),
+		});
+		const parameters = { resource: 'eInvoice', operation: 'validate', sourceType: 'render', sourceRenderId: 'rnd_2' };
+		const { output, calls } = await run(parameters, notFound);
+		expect(calls[0]!.body).toEqual({ source: { render_id: 'rnd_2' } });
+		expect(output[0]!.json).toMatchObject({
+			valid: false,
+			reason: { code: 'einvoice_not_found', message: 'The PDF carries no e-invoice XML.' },
+			invoice: null,
+			render_id: 'rnd_3',
+			billed_renders: 0,
+		});
+		await expect(run({ ...parameters, validateOptions: { failIfNoEInvoice: true } }, notFound)).rejects.toThrow();
+	});
+
+	it('answers an unsupported invoice found after waiting the same way, and fails on other errors', async () => {
+		const failed = (code: string, message: string) =>
+			routes({
+				'POST /einvoices/validate': () => ({ statusCode: 202, body: render({ status: 'queued', files: [] }) }),
+				'GET /renders/rnd_1': () => ({ statusCode: 200, body: render({ status: 'failed', files: [], error: { code, message } }) }),
+			});
+		const parameters = { resource: 'eInvoice', operation: 'validate', sourceType: 'url', sourceUrl: 'https://example.com/a.xml' };
+		const { output } = await run(parameters, failed('einvoice_unsupported', 'The XML is a UBL Order, not an invoice.'));
+		expect(output[0]!.json).toMatchObject({
+			valid: false,
+			reason: { code: 'einvoice_unsupported', message: 'The XML is a UBL Order, not an invoice.' },
+			render_id: 'rnd_1',
+			test: true,
+		});
+		await expect(run(parameters, failed('einvoice_validation_unavailable', 'Try again later.'))).rejects.toThrow(
+			'E-invoice check rnd_1 failed (einvoice_validation_unavailable: Try again later.)',
+		);
+	});
+});

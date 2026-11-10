@@ -6,6 +6,7 @@ export interface Problem {
 	code?: string;
 	errors?: Array<{ path?: string; message?: string; code?: string }>;
 	render_id?: string;
+	render_error?: { code?: string; message?: string };
 	request_id?: string;
 	doc_url?: string;
 }

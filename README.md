@@ -2,7 +2,7 @@
 
 [Dynamic Document API](https://dynamicdocumentapi.com) renders PDFs, images and e-invoices from templates, HTML, web pages and Markdown. These community nodes bring it into [n8n](https://n8n.io): fill a template with data from any earlier node and pass the finished file on, for example to an email, a drive or a chat.
 
-- **Dynamic Document API**: render documents and images, use the PDF tools, create e-invoices and batches, sign image URLs, and read renders, templates and usage. It also works as a tool for n8n's AI Agent.
+- **Dynamic Document API**: render documents and images, use the PDF tools, create e-invoices and check received ones, create batches, sign image URLs, and read renders, templates and usage. It also works as a tool for n8n's AI Agent.
 - **Dynamic Document API Trigger**: start a workflow when a render succeeds or fails, a batch completes, a template is published, or another workspace event happens.
 
 [Installation](#installation) · [Credentials](#credentials) · [Operations](#operations) · [Trigger](#trigger) · [Usage](#usage) · [Compatibility](#compatibility) · [Resources](#resources)
@@ -32,7 +32,7 @@ The key decides the mode. A test key (`dda_test_…`) makes free test renders wi
 | Document (PDF) | Create from template, HTML, URL or Markdown |
 | Image | Create from template, HTML or URL (screenshot) |
 | PDF Tool | Merge, split, rotate, protect, unlock, get or update metadata, convert to PDF/A |
-| E-Invoice | Create an XRechnung, EN 16931 or Factur-X / ZUGFeRD XML |
+| E-Invoice | Create an XRechnung, EN 16931 or Factur-X / ZUGFeRD XML; validate a received one and read its data |
 | Batch | Create, get, get items |
 | Render | Get, get many, wait, delete files |
 | Template | Get, get many, get schema |
@@ -46,6 +46,8 @@ The key decides the mode. A test key (`dda_test_…`) makes free test renders wi
 **Slow renders.** A render step waits up to 25 seconds for the result on the server, then keeps asking until the render is done or **Max Wait** (default 120 seconds) has passed.
 
 **PDF tools** take each input PDF from a binary field of an earlier node, a URL, or an earlier render.
+
+**Received e-invoices.** **E-Invoice → Validate** checks a ZUGFeRD / Factur-X PDF or an XRechnung / EN 16931 XML, for example a mail attachment, against the official rules. The output has `valid`, the findings as readable lines, and what the invoice states (`invoice` with number, dates, seller, buyer, lines and payment details in the same shape as **Create**, plus `vat_breakdown` and `totals`), so the next steps can register, book and pay it. Each verdict counts as one render. A file without an e-invoice comes out with `valid: false` and a `reason` instead of failing the item, because most PDFs in an inbox aren't e-invoices yet; the input's binary data is passed on.
 
 ## Trigger
 
@@ -62,6 +64,7 @@ Activating a workflow with the trigger creates a webhook endpoint in your worksp
 - Turn rows of a spreadsheet into certificates with **Batch → Create** and **One ZIP With Every File**.
 - Let an AI Agent write a report and render it with **Document → Create From Markdown**.
 - Start from the trigger's **Render Succeeded** to upload finished documents to a drive.
+- Check every e-invoice that arrives by mail with **E-Invoice → Validate**, then write its number, supplier and amounts to a sheet.
 
 ## Compatibility
 

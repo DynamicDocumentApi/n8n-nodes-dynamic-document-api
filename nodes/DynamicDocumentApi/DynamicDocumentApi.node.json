@@ -2,7 +2,7 @@
 	"node": "@dynamic-document-api/n8n-nodes-dynamic-document-api.dynamicDocumentApi",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
-	"categories": ["Productivity", "Marketing & Content"],
+	"categories": ["Productivity", "Marketing & Content", "Finance & Accounting"],
 	"resources": {
 		"credentialDocumentation": [
 			{
