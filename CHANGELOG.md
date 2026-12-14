@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- **Trigger:** the optional filter **Template Names or IDs** moved into **Options**. Workflows saved with the filter keep it; the node then shows how to change or remove it.
+
 ## 0.1.3
 
 - Both nodes have search aliases, so n8n's node search finds them by what they do ("PDF", "HTML to PDF", "Merge PDF", "Invoice", "ZUGFeRD", "XRechnung" and more), not only by name. No other changes to the nodes.

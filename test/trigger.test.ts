@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 
-import type { IHookFunctions, IWebhookFunctions } from 'n8n-workflow';
+import type { IHookFunctions, INode, INodeParameters, IWebhookFunctions } from 'n8n-workflow';
+import { NodeHelpers } from 'n8n-workflow';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DynamicDocumentApiTrigger } from '../nodes/DynamicDocumentApiTrigger/DynamicDocumentApiTrigger.node';
@@ -16,7 +17,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('webhook lifecycle', () => {
 	it('creates a non-default endpoint and keeps its id and secret', async () => {
 		const context = fakeContext({
-			parameters: { events: ['render.succeeded'], templateIds: ['tpl_1'], options: {} },
+			parameters: { events: ['render.succeeded'], options: { templateIds: ['tpl_1'] } },
 			handler: () => ({ statusCode: 201, body: { id: 'whe_1', url: '', events: [], secret: SECRET } }),
 		});
 		expect(await hooks.create.call(context as unknown as IHookFunctions)).toBe(true);
@@ -36,7 +37,7 @@ describe('webhook lifecycle', () => {
 	it('asks for a sample event when listening in the editor', async () => {
 		const context = fakeContext({
 			mode: 'manual',
-			parameters: { events: ['batch.completed'], templateIds: [], options: {} },
+			parameters: { events: ['batch.completed'], options: {} },
 			handler: (call) =>
 				call.url.endsWith('/test')
 					? { statusCode: 202, body: { object: 'webhook_test' } }
@@ -49,14 +50,14 @@ describe('webhook lifecycle', () => {
 	it('keeps a matching endpoint and replaces one set up for other events', async () => {
 		const endpoint = { id: 'whe_1', url: 'https://n8n.example.com/webhook/abc/webhook', events: ['render.succeeded'], template_ids: [] };
 		const matching = fakeContext({
-			parameters: { events: ['render.succeeded'], templateIds: [] },
+			parameters: { events: ['render.succeeded'] },
 			staticData: { webhookId: 'whe_1', webhookSecret: SECRET },
 			handler: () => ({ statusCode: 200, body: endpoint }),
 		});
 		expect(await hooks.checkExists.call(matching as unknown as IHookFunctions)).toBe(true);
 
 		const stale = fakeContext({
-			parameters: { events: ['render.failed'], templateIds: [] },
+			parameters: { events: ['render.failed'] },
 			staticData: { webhookId: 'whe_1', webhookSecret: SECRET },
 			handler: (call) => (call.method === 'GET' ? { statusCode: 200, body: endpoint } : { statusCode: 204 }),
 		});
@@ -73,6 +74,58 @@ describe('webhook lifecycle', () => {
 		expect(await hooks.delete.call(context as unknown as IHookFunctions)).toBe(true);
 		expect(context.calls[0]).toMatchObject({ method: 'DELETE', url: `${API}/webhook-endpoints/whe_1` });
 		expect(context.staticData).toEqual({});
+	});
+});
+
+describe('template filter saved before 0.1.4', () => {
+	const { description } = trigger;
+	const node = { id: 'node-1', name: 'Trigger', type: description.name, typeVersion: 1, position: [0, 0], parameters: {} } as INode;
+	const saved = { events: ['render.succeeded'], templateIds: ['tpl_1'] };
+	/** The parameters n8n gives the node: only those it declares. */
+	const load = (parameters: INodeParameters) =>
+		NodeHelpers.getNodeParameters(description.properties, parameters, true, false, node, description)!;
+	const noticeShown = (parameters: INodeParameters) =>
+		NodeHelpers.displayParameter(
+			parameters,
+			description.properties.find((property) => property.type === 'notice')!,
+			node,
+			description,
+		);
+
+	async function createdFilter(parameters: INodeParameters) {
+		const context = fakeContext({
+			parameters: load(parameters),
+			handler: () => ({ statusCode: 201, body: { id: 'whe_1', secret: SECRET } }),
+		});
+		await hooks.create.call(context as unknown as IHookFunctions);
+		return (context.calls[0]!.body as { template_ids?: string[] }).template_ids;
+	}
+
+	it('still applies, until the option replaces or empties it', async () => {
+		expect(await createdFilter(saved)).toEqual(['tpl_1']);
+		expect(await createdFilter({ ...saved, options: { testRenders: 'only' } })).toEqual(['tpl_1']);
+		expect(await createdFilter({ ...saved, options: { templateIds: ['tpl_2'] } })).toEqual(['tpl_2']);
+		expect(await createdFilter({ ...saved, options: { templateIds: [] } })).toBeUndefined();
+	});
+
+	it('keeps its endpoint when the node is updated', async () => {
+		const context = fakeContext({
+			parameters: load(saved),
+			staticData: { webhookId: 'whe_1', webhookSecret: SECRET },
+			handler: () => ({
+				statusCode: 200,
+				body: { id: 'whe_1', url: 'https://n8n.example.com/webhook/abc/webhook', events: saved.events, template_ids: ['tpl_1'] },
+			}),
+		});
+		expect(await hooks.checkExists.call(context as unknown as IHookFunctions)).toBe(true);
+		expect(context.calls).toHaveLength(1);
+	});
+
+	it('shows the notice only on nodes that still use it', () => {
+		expect(noticeShown(saved)).toBe(true);
+		expect(noticeShown({ ...saved, options: { templateIds: ['tpl_2'] } })).toBe(false);
+		expect(noticeShown(load({ events: ['render.succeeded'] }))).toBe(false);
+		expect(noticeShown({ events: ['render.succeeded'], options: { templateIds: ['tpl_2'] } })).toBe(false);
 	});
 });
 

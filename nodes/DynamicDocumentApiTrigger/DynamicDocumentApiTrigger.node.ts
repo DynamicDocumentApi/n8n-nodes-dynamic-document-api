@@ -47,6 +47,12 @@ function sameMembers(a: unknown, b: unknown): boolean {
 	return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
+/** The templates to filter by: the option, or the field that held them until 0.1.3. */
+function templateFilter(context: IHookFunctions): string[] {
+	const options = context.getNodeParameter('options', {}) as { templateIds?: string[] };
+	return options.templateIds ?? (context.getNodeParameter('templateIds', []) as string[]);
+}
+
 export class DynamicDocumentApiTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Dynamic Document API Trigger',
@@ -90,13 +96,23 @@ export class DynamicDocumentApiTrigger implements INodeType {
 				options: EVENTS,
 			},
 			{
+				// Until 0.1.3 the template filter was a field here. n8n drops parameters a node doesn't declare, so it stays
+				// declared: workflows saved with it keep their filter.
 				displayName: 'Template Names or IDs',
 				name: 'templateIds',
-				type: 'multiOptions',
-				typeOptions: { loadOptionsMethod: 'getTemplateOptions' },
+				type: 'hidden',
 				default: [],
-				description:
-					'Only events of renders and batches of these templates. Renders without a template (HTML, URL, PDF tools) then never match. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+			},
+			{
+				displayName:
+					'This trigger still uses the template filter it was saved with. To change or remove it, add the option "Template Names or IDs": the option replaces the saved filter, and left empty it removes it.',
+				name: 'savedTemplateFilterNotice',
+				type: 'notice',
+				default: '',
+				displayOptions: {
+					show: { templateIds: [{ _cnd: { exists: true } }] },
+					hide: { 'options.templateIds': [{ _cnd: { exists: true } }] },
+				},
 			},
 			{
 				displayName: 'Options',
@@ -136,6 +152,15 @@ export class DynamicDocumentApiTrigger implements INodeType {
 							'Whether "Listen for test event" asks Dynamic Document API to send a sample of the first event right away',
 					},
 					{
+						displayName: 'Template Names or IDs',
+						name: 'templateIds',
+						type: 'multiOptions',
+						typeOptions: { loadOptionsMethod: 'getTemplateOptions' },
+						default: [],
+						description:
+							'Only events of renders and batches of these templates. Renders without a template (HTML, URL, PDF tools) then never match. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+					},
+					{
 						displayName: 'Test Renders',
 						name: 'testRenders',
 						type: 'options',
@@ -171,7 +196,7 @@ export class DynamicDocumentApiTrigger implements INodeType {
 					endpoint &&
 					endpoint.url === this.getNodeWebhookUrl('default') &&
 					sameMembers(endpoint.events, this.getNodeParameter('events')) &&
-					sameMembers(endpoint.template_ids ?? [], this.getNodeParameter('templateIds', []));
+					sameMembers(endpoint.template_ids ?? [], templateFilter(this));
 				if (current && data.webhookSecret) return true;
 				// Gone, or set up for other events or templates: start over with a new endpoint.
 				if (endpoint) {
@@ -187,7 +212,7 @@ export class DynamicDocumentApiTrigger implements INodeType {
 			async create(this: IHookFunctions): Promise<boolean> {
 				const data = this.getWorkflowStaticData('node') as StaticData;
 				const events = this.getNodeParameter('events') as string[];
-				const templateIds = this.getNodeParameter('templateIds', []) as string[];
+				const templateIds = templateFilter(this);
 				const workflow = this.getWorkflow();
 				const endpoint = (await apiRequest.call(this, 'POST', '/webhook-endpoints', {
 					body: {

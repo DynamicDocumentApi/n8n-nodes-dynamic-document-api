@@ -56,6 +56,7 @@ Activating a workflow with the trigger creates a webhook endpoint in your worksp
 - **Your n8n must be reachable over https on port 443** (or 80, 8080, 8443): Dynamic Document API doesn't deliver to other ports. Set n8n's `WEBHOOK_URL` to the public address.
 - **Listen for test event** asks Dynamic Document API to send a sample of the first selected event right away.
 - **Renders made in n8n** are skipped by default, so a workflow that renders in its own steps can't start itself again and again.
+- The option **Template Names or IDs** limits the trigger to renders and batches of the templates you choose.
 - A workspace can have at most 20 webhook endpoints; each active workflow with the trigger uses one.
 
 ## Usage
