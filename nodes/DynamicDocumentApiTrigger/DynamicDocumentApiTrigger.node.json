@@ -3,6 +3,16 @@
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Productivity", "Marketing & Content"],
+	"alias": [
+		"PDF",
+		"PDF Created",
+		"PDF Generated",
+		"Document",
+		"Document Created",
+		"Image Created",
+		"Render Finished",
+		"Batch Completed"
+	],
 	"resources": {
 		"credentialDocumentation": [
 			{

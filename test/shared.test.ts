@@ -2,6 +2,10 @@ import { createHmac } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
+import { DynamicDocumentApi } from '../nodes/DynamicDocumentApi/DynamicDocumentApi.node';
+import nodeCodex from '../nodes/DynamicDocumentApi/DynamicDocumentApi.node.json';
+import { DynamicDocumentApiTrigger } from '../nodes/DynamicDocumentApiTrigger/DynamicDocumentApiTrigger.node';
+import triggerCodex from '../nodes/DynamicDocumentApiTrigger/DynamicDocumentApiTrigger.node.json';
 import { PACKAGE_VERSION, apiBaseUrl } from '../nodes/shared/constants';
 import { dataFromMappedValues, fieldLabel, templateFields } from '../nodes/shared/fields';
 import { describeProblem, hintFor } from '../nodes/shared/problem';
@@ -10,6 +14,16 @@ import type { Render } from '../nodes/shared/types';
 import { verifySignature } from '../nodes/shared/webhooks';
 import pkg from '../package.json';
 import { render } from './context';
+
+describe('codex', () => {
+	it.each([
+		['node', new DynamicDocumentApi(), nodeCodex],
+		['trigger', new DynamicDocumentApiTrigger(), triggerCodex],
+	])('of the %s is the same in the description and in the .node.json', (_, node, file) => {
+		const { categories, alias, resources } = file;
+		expect(node.description.codex).toEqual({ categories, alias, resources });
+	});
+});
 
 describe('constants', () => {
 	it('keeps the User-Agent version equal to package.json', () => {

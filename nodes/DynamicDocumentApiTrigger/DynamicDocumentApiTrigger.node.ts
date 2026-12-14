@@ -56,6 +56,25 @@ export class DynamicDocumentApiTrigger implements INodeType {
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',
 		description: 'Starts the workflow when a render, batch, template or account event happens',
+		// n8n's list of verified nodes reads the codex from here only, installed packages read it from here first.
+		// Keep it equal to the .node.json (a test checks this).
+		codex: {
+			categories: ['Productivity', 'Marketing & Content'],
+			alias: [
+				'PDF',
+				'PDF Created',
+				'PDF Generated',
+				'Document',
+				'Document Created',
+				'Image Created',
+				'Render Finished',
+				'Batch Completed',
+			],
+			resources: {
+				credentialDocumentation: [{ url: 'https://dynamicdocumentapi.com/docs/n8n#credentials' }],
+				primaryDocumentation: [{ url: 'https://dynamicdocumentapi.com/docs/n8n#trigger' }],
+			},
+		},
 		defaults: { name: 'Dynamic Document API Trigger' },
 		inputs: [],
 		outputs: [NodeConnectionTypes.Main],

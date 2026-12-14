@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Both nodes have search aliases, so n8n's node search finds them by what they do ("PDF", "HTML to PDF", "Merge PDF", "Invoice", "ZUGFeRD", "XRechnung" and more), not only by name. No other changes to the nodes.
+
 ## 0.1.2
 
 - **E-Invoice → Validate** checks a received e-invoice (ZUGFeRD / Factur-X PDF, XRechnung or EN 16931 XML) from a binary field, a URL or an earlier render. It returns the verdict, the findings as readable lines and what the invoice states (invoice data, VAT breakdown and totals), and passes the input's binary data on. A file without an e-invoice gives `valid: false` with a `reason` instead of failing, unless **Fail If Not an E-Invoice** is on.

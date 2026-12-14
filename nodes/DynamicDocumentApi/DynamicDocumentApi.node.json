@@ -3,6 +3,31 @@
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Productivity", "Marketing & Content", "Finance & Accounting"],
+	"alias": [
+		"PDF",
+		"Generate PDF",
+		"Create PDF",
+		"PDF Generator",
+		"HTML to PDF",
+		"URL to PDF",
+		"Markdown to PDF",
+		"Template to PDF",
+		"Invoice",
+		"E-Invoice",
+		"ZUGFeRD",
+		"Factur-X",
+		"XRechnung",
+		"Image",
+		"HTML to Image",
+		"Screenshot",
+		"Merge PDF",
+		"Split PDF",
+		"Rotate PDF",
+		"Protect PDF",
+		"Unlock PDF",
+		"PDF/A",
+		"Document"
+	],
 	"resources": {
 		"credentialDocumentation": [
 			{
