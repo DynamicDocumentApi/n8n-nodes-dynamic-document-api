@@ -2,6 +2,8 @@
  * What every render operation shares: the request envelope from the node's options, waiting for a render that
  * outlived the 25 s connector budget, the simplified output, and the files as binary data.
  */
+import { createHash } from 'node:crypto';
+
 import type { IBinaryKeyData, IDataObject, IExecuteFunctions, INodeExecutionData, JsonObject } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 
@@ -29,11 +31,15 @@ export function mimeTypeFor(format: string | undefined, filename: string): strin
 	return MIME_TYPES[key] ?? 'application/octet-stream';
 }
 
-/** `Idempotency-Key` for one item of one node in one execution, so "Retry On Fail" doesn't render twice. */
-export function idempotencyKey(context: IExecuteFunctions, itemIndex: number): string | undefined {
+/**
+ * `Idempotency-Key` for one item of one node in one execution, so "Retry On Fail" doesn't render twice. The body's hash
+ * keeps the passes of a loop apart: they share execution, node and item index, but not the request.
+ */
+export function idempotencyKey(context: IExecuteFunctions, itemIndex: number, body: IDataObject): string | undefined {
 	const execution = context.getExecutionId();
 	if (!execution) return undefined;
-	return `n8n-${execution}-${context.getNode().id}-${itemIndex}`;
+	const hash = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 32);
+	return `n8n-${execution}-${context.getNode().id}-${itemIndex}-${hash}`;
 }
 
 function text(value: unknown): string | undefined {
@@ -250,7 +256,7 @@ export async function createRender(
 ): Promise<INodeExecutionData> {
 	const render = (await apiRequest.call(this, 'POST', path, {
 		body,
-		idempotencyKey: idempotencyKey(this, itemIndex),
+		idempotencyKey: idempotencyKey(this, itemIndex, body),
 		itemIndex,
 	})) as Render;
 	return finishRender.call(this, render, itemIndex, outputSettings(this, itemIndex));

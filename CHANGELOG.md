@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fix:** rendering inside **Loop Over Items** no longer fails from the second pass on with "This Idempotency-Key was already used with a different request body." The key now also depends on the request, so every pass gets its own document and a retry of the same request still doesn't render twice.
+
 ## 0.1.4
 
 - **Trigger:** the optional filter **Template Names or IDs** moved into **Options**. Workflows saved with the filter keep it; the node then shows how to change or remove it.

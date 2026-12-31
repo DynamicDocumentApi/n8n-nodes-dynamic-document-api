@@ -181,7 +181,7 @@ export async function executeBatch(
 		if (combine === 'merged_pdf') body.combine = { merged_pdf: true };
 		let batch = (await apiRequest.call(this, 'POST', '/batches', {
 			body,
-			idempotencyKey: idempotencyKey(this, itemIndex),
+			idempotencyKey: idempotencyKey(this, itemIndex, body),
 			itemIndex,
 		})) as Batch;
 		if (options.waitForCompletion === true) {
