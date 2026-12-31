@@ -234,7 +234,7 @@ async function validateEInvoice(this: IExecuteFunctions, itemIndex: number): Pro
 	const failIfNoEInvoice = options.failIfNoEInvoice === true;
 	const answer = (await apiRequest.call(this, 'POST', '/einvoices/validate', {
 		body,
-		idempotencyKey: idempotencyKey(this, itemIndex),
+		idempotencyKey: idempotencyKey(this, itemIndex, body),
 		itemIndex,
 		answerProblems: failIfNoEInvoice ? [] : NO_EINVOICE,
 	})) as Render | AnsweredProblem;

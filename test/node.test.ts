@@ -79,15 +79,26 @@ describe('Document → Create From Template', () => {
 			delivery: { expires_in: 86400 },
 			pdf: { paper: { size: 'A4' } },
 		});
-		// Execution, node and item: a retried node sends the same key.
-		const expectedKey = ['n8n', 'exec-1', 'node-1', '0'].join('-');
 		expect(create!.headers['X-Dynamic-Document-Api-Source']).toBe('n8n');
-		expect(create!.headers['Idempotency-Key']).toBe(expectedKey);
+		expect(create!.headers['Idempotency-Key']).toMatch(/^n8n-exec-1-node-1-0-[0-9a-f]{32}$/);
 		expect(calls[1]).toMatchObject({ method: 'GET', authenticated: false });
 		expect(output[0]!.json).toMatchObject({ id: 'rnd_1', status: 'succeeded', filename: 'invoice.pdf' });
 		expect(output[0]!.binary?.data).toMatchObject({ fileName: 'invoice.pdf', mimeType: 'application/pdf' });
 		expect(Buffer.from(output[0]!.binary!.data!.data, 'base64')).toEqual(PDF);
 		expect(output[0]!.pairedItem).toEqual({ item: 0 });
+	});
+
+	it('sends the same key for a retry and another one for the next pass of a loop', async () => {
+		const keyFor = async (html: string) => {
+			const { calls } = await run(
+				{ resource: 'document', operation: 'createFromHtml', html, options: {}, pdfOptions: {} },
+				routes({ 'POST /pdf/from-html': () => ({ statusCode: 200, body: render() }) }),
+			);
+			return calls[0]!.headers['Idempotency-Key'];
+		};
+		const first = await keyFor('<h1>one</h1>');
+		expect(await keyFor('<h1>one</h1>')).toBe(first);
+		expect(await keyFor('<h1>two</h1>')).not.toBe(first);
 	});
 
 	it('embeds an e-invoice from a path or JSON, and keeps the template setting by default', async () => {
@@ -358,7 +369,7 @@ describe('E-Invoice → Validate', () => {
 		);
 		expect(calls).toHaveLength(2);
 		expect(calls[1]!.body).toEqual({ source: { upload_id: 'upl_7' }, reference: 'mail-1' });
-		expect(calls[1]!.headers['Idempotency-Key']).toBe('n8n-exec-1-node-1-0');
+		expect(calls[1]!.headers['Idempotency-Key']).toMatch(/^n8n-exec-1-node-1-0-[0-9a-f]{32}$/);
 		expect(output[0]!.json).toMatchObject({
 			valid: true,
 			reason: null,
